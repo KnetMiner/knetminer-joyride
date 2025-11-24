@@ -1,5 +1,4 @@
 import { cloneElement, FC, isValidElement, ReactElement, ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 import innerText from 'react-innertext';
 import is from 'is-lite';
 
@@ -34,8 +33,6 @@ interface ShouldScrollOptions {
   step: Step;
   target: HTMLElement | null;
 }
-
-export const isReact16 = createPortal !== undefined;
 
 /**
  * Get the current browser
@@ -86,12 +83,16 @@ export function getReactNodeText(input: ReactNode, options: GetReactNodeTextOpti
   if (!text) {
     if (
       isValidElement(input) &&
-      !Object.values(input.props).length &&
+      input.props &&
+      typeof input.props === 'object' &&
+      !Object.values(input.props as Record<string, unknown>).length &&
       getObjectType(input.type) === 'function'
     ) {
       const component = (input.type as FC)({});
+      // Handle React 19's Promise<ReactNode> by awaiting if needed
+      const componentValue = component instanceof Promise ? null : component;
 
-      text = getReactNodeText(component, options);
+      text = componentValue ? getReactNodeText(componentValue, options) : innerText(defaultValue);
     } else {
       text = innerText(defaultValue);
     }
@@ -255,16 +256,21 @@ export function replaceLocaleContent(input: ReactNode, step: number, steps: numb
     return input;
   }
 
-  const { children } = input.props;
+  if (!input.props || typeof input.props !== 'object') {
+    return input;
+  }
 
-  if (getObjectType(children) === 'string' && children.includes('{step}')) {
-    return cloneElement(input as ReactElement, {
+  const props = input.props as Record<string, unknown>;
+  const { children } = props;
+
+  if (getObjectType(children) === 'string' && typeof children === 'string' && children.includes('{step}')) {
+    return cloneElement(input as ReactElement<{ children?: ReactNode }>, {
       children: replacer(children),
-    });
+    } as { children: string });
   }
 
   if (Array.isArray(children)) {
-    return cloneElement(input as ReactElement, {
+    return cloneElement(input as ReactElement<{ children?: ReactNode }>, {
       children: children.map((child: ReactNode) => {
         if (typeof child === 'string') {
           return replacer(child);
@@ -272,11 +278,15 @@ export function replaceLocaleContent(input: ReactNode, step: number, steps: numb
 
         return replaceLocaleContent(child, step, steps);
       }),
-    });
+    } as { children: ReactNode[] });
   }
 
-  if (getObjectType(input.type) === 'function' && !Object.values(input.props).length) {
+  if (getObjectType(input.type) === 'function' && !Object.values(props).length) {
     const component = (input.type as FC)({});
+    // Handle React 19's Promise<ReactNode>
+    if (component instanceof Promise) {
+      return input;
+    }
 
     return replaceLocaleContent(component, step, steps);
   }
