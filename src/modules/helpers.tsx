@@ -139,7 +139,7 @@ export function hideBeacon(step: Step): boolean {
  * @returns {boolean}
  */
 export function isLegacy(): boolean {
-  return !['chrome', 'safari', 'firefox', 'opera'].includes(getBrowser());
+  return !['chrome', 'firefox', 'opera', 'safari'].includes(getBrowser());
 }
 
 /**
@@ -263,26 +263,37 @@ export function replaceLocaleContent(input: ReactNode, step: number, steps: numb
   const props = input.props as Record<string, unknown>;
   const { children } = props;
 
-  if (getObjectType(children) === 'string' && typeof children === 'string' && children.includes('{step}')) {
-    return cloneElement(input as ReactElement<{ children?: ReactNode }>, {
-      children: replacer(children),
-    } as { children: string });
+  if (
+    getObjectType(children) === 'string' &&
+    typeof children === 'string' &&
+    children.includes('{step}')
+  ) {
+    return cloneElement(
+      input as ReactElement<{ children?: ReactNode }>,
+      {
+        children: replacer(children),
+      } as { children: string },
+    );
   }
 
   if (Array.isArray(children)) {
-    return cloneElement(input as ReactElement<{ children?: ReactNode }>, {
-      children: children.map((child: ReactNode) => {
-        if (typeof child === 'string') {
-          return replacer(child);
-        }
+    return cloneElement(
+      input as ReactElement<{ children?: ReactNode }>,
+      {
+        children: children.map((child: ReactNode) => {
+          if (typeof child === 'string') {
+            return replacer(child);
+          }
 
-        return replaceLocaleContent(child, step, steps);
-      }),
-    } as { children: ReactNode[] });
+          return replaceLocaleContent(child, step, steps);
+        }),
+      } as { children: ReactNode[] },
+    );
   }
 
   if (getObjectType(input.type) === 'function' && !Object.values(props).length) {
     const component = (input.type as FC)({});
+
     // Handle React 19's Promise<ReactNode>
     if (component instanceof Promise) {
       return input;
